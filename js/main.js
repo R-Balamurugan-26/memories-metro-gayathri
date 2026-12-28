@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import {T,clamp,lerp,smooth} from './util.js';
-import {buildCity} from './city.js';
-import {buildShell,buildInterior,interiorMaterials,DOORS} from './train.js';
-import {buildDecor} from './decor.js';
-import {loadPeople,peopleMaterial} from './people.js';
-import {Polaroids,Viewer,SLOTS} from './polaroids.js';
+import {buildCity} from './city.js?v=7';
+import {buildShell,buildInterior,interiorMaterials,DOORS} from './train.js?v=7';
+import {buildDecor} from './decor.js?v=7';
+import {loadPeople,peopleMaterial} from './people.js?v=7';
+import {Polaroids,Viewer,SLOTS} from './polaroids.js?v=7';
 import {NAMES} from './samples.js';
-import {Film} from './post.js';
+import {Film} from './post.js?v=7';
+import {roughen,sweep,Mirror,Lamps,Motes,shade,hdrSky} from './fx.js?v=7';
 import {Sound} from './audio.js?v=4';
 import {Avatars} from './avatars.js?v=4';
 import {Opening} from './film.js';
@@ -17,9 +18,9 @@ const canvas=$('view');let R;
 try{R=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})}catch(e){$('loadmsg').textContent='This phone or browser could not start 3D. Please try Chrome or Safari, updated.';throw e}
 R.autoClear=false;R.outputColorSpace=THREE.SRGBColorSpace;
 const film=new Film(R),scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(50,1,.05,1900);scene.fog=new THREE.FogExp2(0x2a1309,.03);
-const U={uT:{value:0},uS:{value:0},uPx:{value:800},uGlow:{value:1},uLit:{value:1}};
+const U={uT:{value:0},uS:{value:0},uPx:{value:800},uGlow:{value:1},uLit:{value:1},tSky:{value:null},uBeam:{value:0}};let mirror,lamps,motes,noMirror=[];
 let Q=touch?1:2; // 2 full, 1 phone, 0 light
-let vw=1,vh=1;function resize(){vw=innerWidth;vh=innerHeight;const d=Math.min(devicePixelRatio||1,[1,touch?1.5:1.1,1.75][Q]);R.setPixelRatio(d);R.setSize(vw,vh,false);film.size(vw,vh,d,Q===0?2:4);film.dof=Q===2||Q===1&&!touch;film.mDof.defines.TAPS=Q===2?30:16;film.mDof.needsUpdate=true;cam.aspect=vw/vh;cam.updateProjectionMatrix();U.uPx.value=vh*d/(2*Math.tan(cam.fov*Math.PI/360))}
+let vw=1,vh=1;function resize(){vw=innerWidth;vh=innerHeight;const d=Math.min(devicePixelRatio||1,[1,touch?1.5:1.1,1.75][Q]);R.setPixelRatio(d);R.setSize(vw,vh,false);film.fx=Q;film.smear=calm?0:1;film.size(vw,vh,d,Q===0?2:4);if(mirror){const k=[0,touch?.34:.4,.5][Q];mirror.size(film.w*k|0,film.h*k|0);lamps.size([0,512,1024][Q]);lamps.every=Q>1?2:4}film.dof=Q===2||Q===1&&!touch;film.mDof.defines.TAPS=Q===2?30:16;film.mDof.needsUpdate=true;cam.aspect=vw/vh;cam.updateProjectionMatrix();U.uPx.value=vh*d/(2*Math.tan(cam.fov*Math.PI/360))}
 addEventListener('resize',resize);
 const snd=new Sound(),view=new Viewer(),FILM=new Opening($('film'),calm);
 // match the lens of the filmed flight, whatever the screen shape
@@ -29,15 +30,16 @@ window.METRO={S,film,scene,cam,U,R,THREE};
 let city,shell,inn,dec,pol,people,ava,obst=[],store,anchors=[],pool=[],ready=false,I;
 async function build(){
   await Promise.race([Promise.all(['700 40px Oswald','400 40px Kalam','400 40px Kavivanar'].map(f=>document.fonts.load(f,'2026 அ'))).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);bar(.12);await tick();
-  city=buildCity(U);scene.add(city.group);bar(.25);await tick();
+  U.tSky.value=hdrSky(R,Q===2);city=buildCity(U);scene.add(city.group);bar(.25);await tick();
   shell=buildShell(U);scene.add(shell.group);bar(.38);await tick();
-  I=interiorMaterials(U);inn=buildInterior(I);inn.coaches.forEach(c=>scene.add(c));scene.add(inn.cab,inn.end);bar(.5);await tick();
+  I=interiorMaterials(U);roughen(I);sweep([I.wall,I.floor,I.seat,I.dark],U);mirror=new Mirror(R,I);inn=buildInterior(I);inn.coaches.forEach(c=>scene.add(c));scene.add(inn.cab,inn.end);bar(.5);await tick();
   dec=buildDecor(U,I,inn.coaches,inn.cab);bar(.66);await tick();
   pol=new Polaroids(inn.coaches,U,Math.min(8,R.capabilities.getMaxAnisotropy()));pol.onPoster=s=>{if(view.slot===s&&!view.full)view.refresh()};bar(.78);await tick();
   // lights: a small pool that settles on the nearest lamps
   scene.add(S.hemi=new THREE.HemisphereLight(0xffdcb4,0x5e2f22,.6));
   for(let i=0;i<T.n;i++)for(const z of[-1.6,-5.2,-8.8,-12.4])anchors.push(new THREE.Vector3((i*3+z|0)%2?.34:-.34,1.93,T.z0(i)+z));anchors.push(new THREE.Vector3(0,1.9,-1));
   for(let i=0;i<4;i++){const l=new THREE.PointLight(0xffad62,0,7.5,1.7);l.a=null;pool.push(l);scene.add(l)}
+  lamps=new Lamps(R,scene,anchors);motes=new Motes(scene,U);film.pool=pool;film.lamps=lamps;
   // a few fellow passengers, two or three to a coach
   try{const G=await loadPeople(),pm=peopleMaterial(U.uT),hi=Math.PI/2;people=new THREE.Group();scene.add(people);
     const sh=new THREE.Mesh(new THREE.CircleGeometry(.42,24).rotateX(-hi),new THREE.ShaderMaterial({transparent:true,depthWrite:false,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 v;void main(){gl_FragColor=vec4(0.,0.,0.,.6*(1.-smoothstep(.1,.5,length(v-.5))));}'}));
@@ -49,6 +51,7 @@ async function build(){
     const ph=new THREE.Mesh(new THREE.BoxGeometry(.075,.15,.009),new THREE.MeshBasicMaterial({color:0x0b0b0d}));void ph;
   }catch(e){console.warn('people',e)}
   for(let i=0;i<T.n;i++)for(const d of[DOORS[0],DOORS[2]])obst.push({x:0,z:T.z0(i)+d,r:.36,pole:(i+(d<-5))%2?1:-1});
+  shade([...inn.coaches,inn.cab],I);if(people)people.traverse(o=>{if(o.isMesh&&o.material.isMeshStandardMaterial)o.castShadow=o.receiveShadow=true});noMirror=[motes.m,shell.wind];
   ava=new Avatars(scene,U,Math.min(8,R.capabilities.getMaxAnisotropy()),snd);
   neon();bar(.9);await tick();
   resize();envMap();bar(1);
@@ -62,7 +65,7 @@ function neon(){ // the end of the train: hello, 2027
   w('Next stop',130,'400 104px Kalam, cursive','#ff9a4a');w('2027',330,'700 250px Oswald, "Arial Narrow", sans-serif','#ff3350');
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const m=new THREE.Mesh(new THREE.PlaneGeometry(1.7,.85),new THREE.MeshBasicMaterial({map:t,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,color:new THREE.Color(2.4,2.4,2.4)}));m.position.set(0,1.42,T.end+.07);scene.add(m)}
 function envMap(){const rt=new THREE.WebGLCubeRenderTarget(128,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter}),cc=new THREE.CubeCamera(.05,60,rt);cc.position.set(0,1.6,T.z0(0)-5);lights(cc.position,1);dec.update(.016,0,-9);const vis=inn.coaches.map(c=>c.visible);inn.coaches.forEach((c,i)=>c.visible=i<2);const ac=R.autoClear;R.autoClear=true;cc.update(R,scene);R.autoClear=ac;const pg=new THREE.PMREMGenerator(R),e=pg.fromCubemap(rt.texture).texture;scene.environment=e;scene.environmentIntensity=.85;inn.coaches.forEach((c,i)=>c.visible=vis[i])}
-function lights(p,dt){const near=anchors.map(a=>[a.distanceTo(p),a]).sort((a,b)=>a[0]-b[0]).slice(0,4).map(x=>x[1]);for(const l of pool){if(l.a&&!near.includes(l.a)){l.intensity-=dt*9;if(l.intensity<=0){l.intensity=0;l.a=null}}if(!l.a){const a=near.find(n=>!pool.some(q=>q.a===n));if(a){l.a=a;l.position.copy(a)}}if(l.a&&near.includes(l.a))l.intensity=Math.min(3.6,l.intensity+dt*9)}
+function lights(p,dt){const near=anchors.map(a=>[a.distanceTo(p),a]).sort((a,b)=>a[0]-b[0]).slice(0,4).map(x=>x[1]);for(const l of pool){if(l.a&&!near.includes(l.a)){l.intensity-=dt*9;if(l.intensity<=0){l.intensity=0;l.a=null}}if(!l.a){const a=near.find(n=>!pool.some(q=>q.a===n));if(a){l.a=a;l.position.copy(a)}}if(l.a&&near.includes(l.a))l.intensity=Math.min(1.6,l.intensity+dt*6)}
   const f=(.94+.06*Math.sin(U.uT.value*7)*Math.sin(U.uT.value*3.1))*(.16+.84*S.lit);pool.forEach(l=>l.power_=l.intensity);pool.forEach(l=>{l.color.setRGB(1*f,.5*f,.2*f)})}
 // ---------- camera ----------
 const Oa=new THREE.Vector3(),Ob=new THREE.Vector3(),C1=new THREE.Vector3(),C2=new THREE.Vector3();
@@ -190,14 +193,14 @@ function frame(dt){const t=U.uT.value+=dt;U.uS.value+=dt*19;S.lit+=(S.litT-S.lit
     dirOf(C1);let b=2.9;for(const s of SLOTS){if(s.d>4)continue;C2.set(s.group.position.x,1.48,s.wz).sub(cam.position);const d=C2.length(),c=C2.dot(C1)/d;if(c>.965&&d<b)b=d}for(const q of ava.list){if(!q.vis)continue;C2.set(q.px,1.4,q.pz).sub(cam.position);const d=C2.length();if(d<4.5&&C2.dot(C1)/d>.93&&d<b+.6)b=d}hold+=(Math.max(.5,b)-hold)*(1-Math.exp(-4*dt));film.exposure+=(1.02-film.exposure)*.1;film.white*=.9}
   cam.updateProjectionMatrix();cam.updateMatrixWorld();U.uPx.value=film.h/(2*Math.tan(cam.fov*Math.PI/360));film.focus=hold;
   shell.wind.material.uniforms.op.value=S.mode==='in'?smooth((cam.position.z-1.1)/2.2):S.mode==='inside'?0:1;
-  const z=cam.position.z,out=z>2;S.hemi.intensity=out?1.7:.6;city.other.position.z=((t*38)%620)-300;city.other.scale.z=1;
+  const z=cam.position.z,out=z>2;S.hemi.intensity=out?1.7:Q?.46:.6;scene.environmentIntensity=Q&&!out?.56:.85;{const lz=out?-4:z,air=S.mode==='inside'||S.mode==='film'?1:clamp((1-z)/2);lamps.update(lz,S.lit);motes.update(t,cam.position,pool,S.lit,!out);film.air=air;film.uS=U.uS.value;film.lit=S.lit;U.uBeam.value=0;film.mVol.uniforms.beam.value=0}city.other.position.z=((t*38)%620)-300;city.other.scale.z=1;
   inn.coaches.forEach((c,i)=>{const a=T.z0(i);c.visible=out?i<(Q?3:2):z<a+17.5&&z>a-T.L-9;});inn.cab.visible=z>-20;
   if(people)people.children.forEach(m=>m.visible=inn.coaches[m.userData.coach].visible&&!(out&&m.userData.coach>0));
   lights(out?Oa.set(0,1.5,-4):cam.position,dt);dec.update(dt,t,out?-6:z);ava.D=vw<vh?2.6:2.5;ava.update(dt,t,cam.position,!out&&S.mode!=='out',{p:S.p,yaw:S.yaw,busy:!!view.want,cine:S.cine,obst,slots:SLOTS,tall:vw<vh});pol.update(dt,t,out?C1.set(0,1.5,-6):cam.position,view.slot);
   if(view.slot&&view.slot.video)view.slot.video.muted=!S.wantAudio;
   const on=view.update(dt,t,cam,S.mx,S.my,vh<560?.2:touch?.26:.17);film.blur=on?smooth(view.k)*.9:0;
 }
-function draw(){film.render(scene,cam,U.uT.value);if(view.slot){R.clearDepth();R.render(view.scene,vcam())}}
+function draw(){if(Q&&cam.position.z<2&&cam.position.y<2.2&&(Q>1||!(draw.n=(draw.n||0)+1&1)||!mirror.u.kRef.value)){const h=Q<2?[...noMirror,city.group]:noMirror;mirror.render(scene,cam,h)}film.render(scene,cam,U.uT.value);if(view.slot){R.clearDepth();R.render(view.scene,vcam())}}
 const vc=new THREE.PerspectiveCamera(50,1,.02,20);const vcam=()=>{vc.fov=cam.fov;vc.aspect=cam.aspect;vc.updateProjectionMatrix();return vc};
 function loop(n){if(!loop.on)return;requestAnimationFrame(loop);const dt=Math.min(.05,(n-last)/1000);last=n;if(document.hidden)return;if(FILM.on&&S.mode==='out'){U.uT.value+=dt;return}
   if(S.mode==='film'){const t=FILM.t,to=S.own?FILM.end*.375:FILM.end-.7;if(!FILM.live||t<to-.5){U.uT.value+=dt;return}
@@ -205,6 +208,6 @@ function loop(n){if(!loop.on)return;requestAnimationFrame(loop);const dt=Math.mi
     if(S.own){if(t>=to){FILM.hide();S.mode='in';S.k=.665;path.points[0].set(3,2.4,12);path.updateArcLengths();S.look=C1.set(0,1.5,-6).clone();S.fov0=lens()}}
     else if(t>=to){FILM.hide();arrive()}}
   frame(dt);draw();
-  if(S.mode==='inside'||S.mode==='out'){dts.push(dt);if(dts.length===70){dts.sort((a,b)=>a-b);const a=dts[35];dts=[];slow=a>.035?slow+1:0;if(slow>=2&&Q>0){slow=0;Q--;resize()}}}}
+  if(S.mode==='inside'||S.mode==='out'){dts.push(dt);if(dts.length===70){dts.sort((a,b)=>a-b);const a=dts[35];dts=[];slow=a>(Q===2?.027:.035)?slow+1:0;if(slow>=2&&Q>0){slow=0;Q--;resize()}}}}
 Object.defineProperties(window.METRO,Object.getOwnPropertyDescriptors({FILM,LAND,arrive,frame,draw,enter,openView,SLOTS,place,resize,stop(){loop.on=false},get pol(){return pol},get inn(){return inn},get people(){return people},get ava(){return ava},snd,view,fill,setQ(q){Q=q;resize()}}));
 build().catch(e=>{console.error(e);$('loadmsg').textContent='Something stopped the train from loading. Please refresh the page.'});

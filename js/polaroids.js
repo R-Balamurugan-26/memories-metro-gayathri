@@ -1,7 +1,7 @@
 // The polaroids: 48 slots, four for each month, plus taped echoes on the windows. Photos and videos both live here.
 import * as THREE from 'three';
 import {T,rng,mat,merge,box,inst,lerp,clamp,smooth} from './util.js';
-import {BAYS} from './train.js';
+import {BAYS} from './train.js?v=7';
 import {SCENES,NAMES} from './samples.js';
 export const SLOTS=[];for(let m=1;m<=12;m++)for(let k=1;k<=4;k++)SLOTS.push({id:`m${String(m).padStart(2,'0')}-${k}`,m,k});
 const FW=.27,FH=.325,PW=.232,PY=.026;

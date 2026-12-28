@@ -1,6 +1,7 @@
 // The night outside: sky, city, viaduct, the other train. The metro stays put and the world slides past it.
 import * as THREE from 'three';
 import {mat,rng,box,merge,inst,tube} from './util.js';
+import {EQ} from './fx.js?v=7';
 const SKY=`vec3 skyCol(vec3 d){float h=max(d.y,0.);vec3 c=mix(vec3(.018,.058,.066),vec3(.006,.016,.027),pow(h,.45));
   c+=vec3(.055,.045,.024)*exp(-h*11.)*(.55+.45*sin(d.x*2.+1.));return c;}`;
 const HASH='float h1(float n){return fract(sin(n)*43758.5453);}float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}';
@@ -10,8 +11,7 @@ export function buildCity(U){
   const wrap=R=>`float wrapZ(float z){return mod(z-uS+${R/2}.,${R}.)-${R/2}.;}\n`;
   // sky
   const sky=new THREE.Mesh(new THREE.SphereGeometry(900,32,16),mk('void main(){vW=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    `void main(){vec3 d=normalize(vW);vec3 c=skyCol(d);vec2 p=floor(d.xz/(d.y+.25)*160.);float s=h2(p);c+=step(.9975,s)*smoothstep(.12,.5,d.y)*.35*h1(s*91.);
-     float m=distance(d,normalize(vec3(-.42,.36,-.83)));c+=vec3(.9,.92,.8)*(1.-smoothstep(.021,.024,m))+vec3(.05,.08,.08)*exp(-m*9.);gl_FragColor=vec4(c,1.);}`,{side:THREE.BackSide,depthWrite:false}));
+    'uniform sampler2D tSky;'+EQ+`void main(){vec3 d=normalize(vW);vec3 c=sky_(tSky,d);gl_FragColor=vec4(c,1.);}`,{side:THREE.BackSide,depthWrite:false}));
   sky.frustumCulled=false;sky.renderOrder=-10;g.add(sky);
   // ground
   const gr=new THREE.Mesh(new THREE.PlaneGeometry(900,900).rotateX(-Math.PI/2).translate(0,-12,0),mk('void main(){vL=position;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',

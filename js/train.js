@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mat,rng,box,merge,tube,canvasTex,T} from './util.js';
+import {EQ,MOON} from './fx.js?v=7';
 const {W,H,L}=T;
 export const DOORS=[-2,-7,-12],BAYS=[[-2.7,-6.3],[-7.7,-11.3]]; // coach-local z
 const rbox=(x,y,z,w,h,d,r=.02,s=2)=>new RoundedBoxGeometry(w,h,d,s,r).translate(x,y,z);
@@ -16,13 +17,15 @@ function side(s,x,out){ // panels with real openings; out=exterior skin
   return{g,open};
 }
 export function extMaterial(U){return new THREE.ShaderMaterial({uniforms:U,side:THREE.DoubleSide,vertexShader:'varying vec3 vW,vN;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*w;}',
-  fragmentShader:`varying vec3 vW,vN;uniform float uS,uT,uGlow;void main(){vec3 n=normalize(vN);vec3 v=normalize(cameraPosition-vW);if(dot(n,v)<0.)n=-n;float y=vW.y;
+  fragmentShader:`varying vec3 vW,vN;uniform float uS,uT,uGlow;uniform sampler2D tSky;`+EQ+`float eh(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}float en(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(eh(i),eh(i+vec2(1,0)),f.x),mix(eh(i+vec2(0,1)),eh(i+vec2(1,1)),f.x),f.y);}void main(){vec3 n=normalize(vN);vec3 v=normalize(cameraPosition-vW);if(dot(n,v)<0.)n=-n;float y=vW.y;
     vec3 a=vec3(.008,.035,.17);a=mix(a,vec3(.42,.47,.5),step(.70,y)*step(y,.80));a=mix(a,vec3(.42,.47,.5),step(2.06,y)*step(y,2.1));a=mix(a,vec3(.03,.05,.07),step(2.38,y));a=mix(a,vec3(.03,.035,.04),step(y,-.62));
     if(vW.z>-1.2){float f=smoothstep(-1.2,-.9,vW.z);a=mix(a,vec3(.012,.02,.04),f*step(.80,y));a=mix(a,vec3(.75,.55,.05),f*step(.60,y)*step(y,.66));}
     if(abs(cameraPosition.x)<1.4&&cameraPosition.z<1.2&&cameraPosition.y<2.4||n.x*vW.x<-.2&&vW.z<-2.4)a=vec3(.022,.02,.018);
     float lm=mod(vW.z+uS,28.)-14.;float lamp=exp(-lm*lm*.02);
     vec3 r=reflect(-v,n);float sky=.32+.5*max(n.y,0.);vec3 c=a*(vec3(.34,.62,.66)*sky+lamp*vec3(1.5,1.35,.8)*(.35+.65*abs(n.x)));
     float fr=pow(1.-max(dot(n,v),0.),4.);c+=(.035+fr*.28)*(vec3(.05,.13,.15)+lamp*vec3(.75,.68,.42)*smoothstep(.1,.9,r.y+.35)+vec3(.12,.10,.06)*step(.6,sin(r.y*38.)*.5+.5)*smoothstep(.25,.0,abs(r.y)));
+    {vec2 g=abs(n.y)>.6?vW.xz:vW.zy;float ro=.10+.30*en(g*vec2(3.,7.))+.22*smoothstep(.45,.75,en(g*vec2(1.2,26.)));vec3 rr=normalize(r+(vec3(en(g*31.),en(g*31.+7.),en(g*31.+13.))-.5)*ro*.35);vec3 M=vec3(${MOON.toArray().map(x=>x.toFixed(4))});
+      float fk=.05+.95*pow(1.-max(dot(n,v),0.),5.);c+=min(sky_(tSky,rr),vec3(1.2))*fk*(1.-ro)*1.3;c+=a*vec3(.62,.74,.86)*.13*max(dot(n,M),0.);float sh=exp2(9.-ro*14.);c+=vec3(1.,.95,.84)*pow(max(dot(rr,M),0.),max(sh,6.))*(.6-ro)*.7;}
     float seam=step(abs(fract(vW.z/15.2)-.5),.0008);c*=1.-seam*.6;
     gl_FragColor=vec4(c,1.);}`})}
 export function buildShell(U){

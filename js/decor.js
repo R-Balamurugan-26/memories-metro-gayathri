@@ -1,7 +1,8 @@
 // Everything hung up for the night: fairy lights, bulbs, balloons, paper hearts, flowers, lanterns, grips.
 import * as THREE from 'three';
 import {mat,rng,box,merge,inst,tube,heartShape,canvasTex,T,lerp} from './util.js';
-import {BAYS,DOORS,shear} from './train.js';
+import {scatter} from './fx.js?v=7';
+import {BAYS,DOORS,shear} from './train.js?v=7';
 const {W,H,L}=T,C=h=>new THREE.Color(h);
 const sway=(m,U,amt,top)=>{m.onBeforeCompile=s=>{s.uniforms.uT=U.uT;s.vertexShader='uniform float uT;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
   {float ph=instanceMatrix[3].x*7.+instanceMatrix[3].z*1.7;float k=(${top.toFixed(3)}-position.y)*${amt.toFixed(3)};transformed.z+=k*(sin(uT*2.1+ph*.35)*.6+sin(uT*5.3+ph)*.22);transformed.x+=k*sin(uT*1.6+ph)*.4;}`)};return m};
@@ -21,8 +22,10 @@ export function buildDecor(U,I,coaches,cab){
   const G={rose:rose(),daisy:daisy(),leaf:leafG(),foil:foil(),led:new THREE.IcosahedronGeometry(1,0),dot:new THREE.IcosahedronGeometry(1,0)};
   const petalM=mk({roughness:.62,side:THREE.DoubleSide,envMapIntensity:.7}),leafM=mk({roughness:.5,side:THREE.DoubleSide,color:0xffffff,envMapIntensity:.6});
   petalM.onBeforeCompile=s=>{s.vertexShader='varying float vH;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvH=length(position);');s.fragmentShader='varying float vH;\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=mix(.32,1.12,smoothstep(.05,.8,vH));')};
+  scatter(petalM,{wrap:.6,tint:[1,.45,.35],thru:2.4,glow:[1,.38,.24],pow:2.2});scatter(leafM,{wrap:.4,tint:[.5,1,.25],thru:1.9,glow:[.55,1,.2],pow:2.2});
   const foilM=mk({color:0xb30718,roughness:.17,metalness:.82,envMapIntensity:1.9,emissive:0x2a0003});
   const paperM=sway(mk({color:0xc20c22,roughness:.72,side:THREE.DoubleSide,emissive:0x240004}),U,.10,1);
+  scatter(paperM,{wrap:.5,tint:[1,.3,.2],thru:2.6,glow:[1,.26,.16],pow:2});
   const gripM=sway(mk({color:0xeadfc9,roughness:.36}),U,.13,0);
   const ledM=new THREE.ShaderMaterial({uniforms:U,vertexShader:`uniform float uT,uLit;varying vec3 vC;void main(){float ph=fract(sin(dot(instanceMatrix[3].xyz,vec3(12.9,78.2,37.7)))*4375.5);float tw=.62+.38*sin(uT*(1.2+ph*2.4)+ph*40.);vC=instanceColor*tw*uLit;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,fragmentShader:'varying vec3 vC;void main(){gl_FragColor=vec4(vC+vec3(.05,.035,.02),1.);}'});
   const glassM=new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,vertexShader:'varying float f;uniform float uT;void main(){vec3 p=position;float ph=instanceMatrix[3].x*7.+instanceMatrix[3].z*1.7;p.z+=(.0-p.y)*.1*sin(uT*2.1+ph*.35)*.6;vec4 m=modelViewMatrix*instanceMatrix*vec4(p,1.);vec3 n=normalize(normalMatrix*mat3(instanceMatrix)*normal);f=1.-abs(dot(n,normalize(-m.xyz)));gl_Position=projectionMatrix*m;}',fragmentShader:'uniform float uLit;varying float f;void main(){gl_FragColor=vec4(vec3(1.,.66,.3)*(pow(f,2.2)*.75+.13)*(.25+.75*uLit),1.);}'});

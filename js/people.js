@@ -1,5 +1,6 @@
 // Passengers: static posed figures built from the CC0 MakeHuman body.
 import * as THREE from 'three';
+import {scatter} from './fx.js?v=7';
 const dec=(s,T)=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new T(u.buffer)};
 export async function loadPeople(url='data/people.json'){
   const list=await (await fetch(url)).json(),out={};
@@ -52,5 +53,7 @@ export function peopleMaterial(time){
         outgoingLight+=rim*(diffuseColor.rgb+.03)*vec3(1.6,.95,.5)*.5;
         #include <opaque_fragment>`);
   };
+  // skin: light bleeds red past the edge of the shadow; ears and fingers glow
+  scatter(m,{wrap:.7,tint:[.9,.42,.27],thru:1,glow:[1,.28,.14],mask:'vK<.1?1.:(vK>.9?.35:.12)',pow:4});
   return m;
 }
